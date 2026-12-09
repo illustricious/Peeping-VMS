@@ -1,0 +1,6 @@
+/target
+/dist
+# Old third-party VMS used only as a reference. Never commit it:
+# it contains device passwords and other vendors' binaries.
+/VMS
+*.rusak.json

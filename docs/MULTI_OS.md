@@ -8,7 +8,7 @@ Current focus: **Windows**. Only Windows is built and tested.
 - `src/platform.rs`: every OS difference
 
 ## Linux and macOS (code written, not yet run)
-The code compiles for both (`cargo check --target ...`, and CI builds and tests on Linux and macOS). The author has no Linux or macOS machine, so **nobody has run the app there yet**. Expect rough edges.
+The code compiles for both (`cargo check --target ...`, and CI builds and tests on Linux and macOS). macOS is built for Apple Silicon (tested in CI) and for Intel (cross-compiled in CI, not run). The author has no Linux or macOS machine, so **nobody has run the app there yet**. Expect rough edges.
 
 Done:
 - Folders and "open folder" (`xdg-open` / `open`) in `platform.rs`.

@@ -45,6 +45,19 @@ jobs:
         # Includes the tests that need ffmpeg; the long soak test and icon generator are skipped.
         run: cargo test --release -- --include-ignored --skip soak --skip write_icon
 
+      - name: Build for Intel Macs (cross-compiled on the Apple Silicon runner)
+        if: runner.os == 'macOS'
+        run: |
+          rustup target add x86_64-apple-darwin
+          cargo build --release --target x86_64-apple-darwin
+          mkdir -p dist-intel && cp target/x86_64-apple-darwin/release/peeping dist-intel/peeping
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS'
+        with:
+          name: peeping-macOS-intel
+          path: dist-intel/peeping
+
       - uses: actions/upload-artifact@v4
         with:
           name: peeping-${{ runner.os }}

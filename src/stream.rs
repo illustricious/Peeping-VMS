@@ -212,7 +212,8 @@ impl Stream {
         cmd.args(["-progress", "pipe:2", "-stats_period", "1"])
             .args(["-map", "0:v:0", "-c", "copy", "-f", "data", "-y", null, "-map", "0:v:0"]);
         output(&mut cmd, "", FPS, size);
-        let mut child = cmd.stdin(Stdio::null()).stderr(Stdio::piped()).spawn()?;
+        cmd.stdin(Stdio::null()).stderr(Stdio::piped());
+        let mut child = platform::spawn(cmd)?;
         platform::adopt(&child);
         let out = child.stdout.take().expect("stdout dipipe");
         let progress = io::BufReader::new(child.stderr.take().expect("stderr dipipe"));
@@ -261,7 +262,8 @@ impl Stream {
                             (state.fps, state.keep) = (rate, KEEP);
                         }
                         output(&mut cmd, &format!("setpts=PTS/{speed},"), rate, HD);
-                        let mut process = cmd.stdin(Stdio::piped()).spawn()?;
+                        cmd.stdin(Stdio::piped());
+                        let mut process = platform::spawn(cmd)?;
                         platform::adopt(&process);
                         let out = process.stdout.take().expect("stdout dipipe");
                         let (tx, rx) = sync_channel(QUEUE);

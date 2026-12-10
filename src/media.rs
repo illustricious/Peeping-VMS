@@ -24,11 +24,11 @@ pub fn new_file(prefix: &str, ext: &str) -> io::Result<PathBuf> {
 
 pub fn snapshot(ffmpeg: &Path, rgba: &[u8], size: [usize; 2], path: &Path) -> io::Result<()> {
     let size = format!("{}x{}", size[0], size[1]);
-    let mut child = stream::command(ffmpeg)
-        .args(["-f", "rawvideo", "-pix_fmt", "rgba", "-s", &size, "-i", "pipe:0", "-frames:v", "1", "-y"])
+    let mut cmd = stream::command(ffmpeg);
+    cmd.args(["-f", "rawvideo", "-pix_fmt", "rgba", "-s", &size, "-i", "pipe:0", "-frames:v", "1", "-y"])
         .arg(path)
-        .stdin(Stdio::piped())
-        .spawn()?;
+        .stdin(Stdio::piped());
+    let mut child = platform::spawn(cmd)?;
     child.stdin.take().expect("stdin dipipe").write_all(rgba)?;
     if child.wait()?.success() {
         Ok(())
@@ -45,12 +45,12 @@ pub struct Recorder(Option<Child>);
 
 impl Recorder {
     pub fn start(ffmpeg: &Path, url: &str, path: &Path) -> io::Result<Self> {
-        let child = stream::command(ffmpeg)
-            .args(["-rtsp_transport", "tcp", "-timeout", "10000000", "-i", url])
+        let mut cmd = stream::command(ffmpeg);
+        cmd.args(["-rtsp_transport", "tcp", "-timeout", "10000000", "-i", url])
             .args(["-map", "0:v:0", "-c", "copy", "-y"])
             .arg(path)
-            .stdin(Stdio::piped())
-            .spawn()?;
+            .stdin(Stdio::piped());
+        let child = platform::spawn(cmd)?;
         platform::adopt(&child);
         Ok(Self(Some(child)))
     }

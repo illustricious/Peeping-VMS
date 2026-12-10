@@ -119,7 +119,7 @@ impl Audio {
             cmd.args(["-i", &url, "-vn", "-f", "s16le", "-ac", &channels.to_string(), "-ar", &rate.to_string(), "pipe:1"])
                 .stdout(Stdio::piped())
                 .stdin(Stdio::null());
-            let mut process = match cmd.spawn() {
+            let mut process = match platform::spawn(cmd) {
                 Ok(p) => p,
                 Err(e) => return set(State::Failed(e.to_string())),
             };

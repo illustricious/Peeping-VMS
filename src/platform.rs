@@ -72,6 +72,34 @@ pub fn die_with_parent(_cmd: &mut Command) {
     }
 }
 
+/// Start a child process. On Linux `PR_SET_PDEATHSIG` fires when the *thread* that spawned
+/// the child exits, not when the process does, so every child is spawned from one thread
+/// that lives as long as the app (otherwise ffmpeg would die when a worker thread finishes).
+#[allow(unused_mut)]
+pub fn spawn(mut cmd: Command) -> io::Result<std::process::Child> {
+    #[cfg(target_os = "linux")]
+    {
+        use std::sync::mpsc::{self, Sender};
+        use std::sync::{Mutex, OnceLock};
+        type Job = (Command, Sender<io::Result<std::process::Child>>);
+        static SPAWNER: OnceLock<Mutex<Sender<Job>>> = OnceLock::new();
+        let spawner = SPAWNER.get_or_init(|| {
+            let (tx, jobs) = mpsc::channel::<Job>();
+            std::thread::spawn(move || {
+                for (mut cmd, reply) in jobs {
+                    let _ = reply.send(cmd.spawn());
+                }
+            });
+            Mutex::new(tx)
+        });
+        let (reply, answer) = mpsc::channel();
+        spawner.lock().unwrap().send((cmd, reply)).map_err(io::Error::other)?;
+        answer.recv().map_err(io::Error::other)?
+    }
+    #[cfg(not(target_os = "linux"))]
+    cmd.spawn()
+}
+
 /// Where GUI apps may find ffmpeg although it is not on their PATH (Homebrew, distro packages).
 pub fn extra_ffmpeg_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();

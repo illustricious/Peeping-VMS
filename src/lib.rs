@@ -3,6 +3,7 @@
 #[macro_use]
 mod i18n;
 mod adjust;
+mod audio;
 mod auth;
 mod bg;
 mod chrome;
@@ -15,6 +16,7 @@ mod logo;
 mod media;
 mod platform;
 mod playback;
+mod ptz;
 mod scan;
 mod status;
 mod stream;
@@ -116,12 +118,12 @@ impl App {
 
     fn save(&mut self) {
         self.config.password = match self.config.remember {
-            true => platform::protect(&self.pass),
+            true => platform::protect("general", &self.pass),
             false => None,
         };
         for dev in &mut self.config.devices {
             dev.password = match self.config.remember && !dev.user.trim().is_empty() {
-                true => platform::protect(&dev.pass),
+                true => platform::protect(&format!("dvr-{}", dev.ip), &dev.pass),
                 false => None,
             };
         }
@@ -641,12 +643,23 @@ fn ffmpeg_help(ui: &mut egui::Ui) -> Option<std::path::PathBuf> {
     theme::card(theme::WHITE).show(ui, |ui| {
         theme::title(ui, t!("PASANG FFMPEG DULU", "INSTALL FFMPEG FIRST"));
         ui.label(t!("Peeping memakai ffmpeg untuk menampilkan video, dan ffmpeg tidak ikut di installer.", "Peeping uses ffmpeg to show video, and ffmpeg is not part of the installer."));
-        ui.label(t!("Cara cepat, jalankan di PowerShell:", "Quick way, run this in PowerShell:"));
-        ui.code("winget install Gyan.FFmpeg");
+        let (shell, command) = if cfg!(windows) {
+            ("PowerShell", "winget install Gyan.FFmpeg")
+        } else if cfg!(target_os = "macos") {
+            ("Terminal", "brew install ffmpeg")
+        } else {
+            ("Terminal", "sudo apt install ffmpeg")
+        };
+        ui.label(tf!("Cara cepat, jalankan di {shell}:", "Quick way, run this in {shell}:"));
+        ui.code(command);
         if ui.button(t!("Salin perintah", "Copy command")).clicked() {
-            ui.ctx().copy_text("winget install Gyan.FFmpeg".into());
+            ui.ctx().copy_text(command.into());
         }
-        ui.label(t!("Atau unduh dari https://www.gyan.dev/ffmpeg/builds/ lalu salin ffmpeg.exe ke folder:", "Or download it from https://www.gyan.dev/ffmpeg/builds/ and copy ffmpeg.exe to this folder:"));
+        if cfg!(windows) {
+            ui.label(t!("Atau unduh dari https://www.gyan.dev/ffmpeg/builds/ lalu salin ffmpeg.exe ke folder:", "Or download it from https://www.gyan.dev/ffmpeg/builds/ and copy ffmpeg.exe to this folder:"));
+        } else {
+            ui.label(t!("Atau taruh program ffmpeg di folder ini (atau di PATH):", "Or put the ffmpeg program in this folder (or on PATH):"));
+        }
         ui.code(platform::data_dir().display().to_string());
         ui.label(t!("Kalau sudah dipasang tapi belum ketemu, tutup lalu buka lagi Peeping.", "If it is installed but not found, close and reopen Peeping."));
         if theme::button(ui, t!("Cari ulang", "Search again"), theme::LIME).clicked() {

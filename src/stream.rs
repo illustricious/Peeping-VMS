@@ -30,8 +30,8 @@ pub fn find_ffmpeg() -> Option<PathBuf> {
         .map(|p| std::env::split_paths(&p).map(|d| d.join(name)).collect::<Vec<_>>())
         .unwrap_or_default();
     let data = platform::data_dir().join(name);
-    let winget = std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Microsoft/WinGet/Links").join(name));
-    beside.into_iter().chain([data]).chain(on_path).chain(winget).find(|p| p.is_file())
+    let extra = platform::extra_ffmpeg_dirs().into_iter().map(|d| d.join(name));
+    beside.into_iter().chain([data]).chain(on_path).chain(extra).find(|p| p.is_file())
 }
 
 /// Potongan data yang boleh menunggu di antrean (sekitar 4 MB, belasan detik video).
@@ -81,6 +81,7 @@ pub fn command(ffmpeg: &Path) -> Command {
     let mut cmd = Command::new(ffmpeg);
     cmd.args(["-loglevel", "quiet"]).stdout(Stdio::null()).stderr(Stdio::null());
     platform::hide_console(&mut cmd);
+    platform::die_with_parent(&mut cmd);
     cmd
 }
 

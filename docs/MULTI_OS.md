@@ -7,14 +7,22 @@ Current focus: **Windows**. Only Windows is built and tested.
 - `src/main.rs`: desktop entry point
 - `src/platform.rs`: every OS difference
 
-## Linux and macOS (not built yet)
-This is the realistic next step; the UI, DVRIP client, scanner and ffmpeg handling are portable Rust.
-- Folders and "open folder" are already prepared in `platform.rs`.
-- "Remember password" is Windows-only for now (DPAPI). It needs Secret Service (Linux) and Keychain (macOS).
-- ffmpeg must be installed (`apt`, `brew`, ...). The app looks for it next to the executable, in the data folder and on `PATH`.
-- Child processes are tied to the app with a Windows job object; other systems need an equivalent (for example `PR_SET_PDEATHSIG` on Linux).
-- `rust-toolchain.toml` pins the Windows toolchain: delete or override it on other systems.
-- Packaging (AppImage/deb, dmg) and a CI build matrix are still to do.
+## Linux and macOS (code written, not yet run)
+The code compiles for both (`cargo check --target ...`, and CI builds and tests on Linux and macOS). The author has no Linux or macOS machine, so **nobody has run the app there yet**. Expect rough edges.
+
+Done:
+- Folders and "open folder" (`xdg-open` / `open`) in `platform.rs`.
+- "Remember password" through the system store: macOS Keychain and Linux Secret Service (GNOME Keyring, KWallet). The config file only stores a pointer (`kc:<slot>`). On a headless Linux box without a Secret Service the option silently does nothing.
+- ffmpeg is looked up next to the app, in the data folder, on `PATH`, and in Homebrew / distro locations. The "install ffmpeg" card shows `brew install ffmpeg` or `sudo apt install ffmpeg`.
+- Child processes die with the app on Linux (`PR_SET_PDEATHSIG`). macOS has no equivalent: a live ffmpeg ends when its pipe breaks, but a local recording ffmpeg may keep running after a crash.
+- Audio output through `cpal` (ALSA/PulseAudio/PipeWire on Linux, CoreAudio on macOS).
+
+To do:
+- Real-world testing, then fixes. Fonts fall back to egui's built-in font (only Windows system fonts are used today).
+- The custom title bar was designed on Windows; native decorations may suit macOS better.
+- Packaging (AppImage/deb, dmg, code signing) and release builds from CI.
+- `rust-toolchain.toml` pins the Windows toolchain: delete or override it elsewhere (`RUSTUP_TOOLCHAIN=stable`).
+- Linux needs `libasound2-dev` and `pkg-config` to build.
 
 ## Android (not possible yet)
 Reusable: egui UI, scanner, DVRIP protocol, configuration.

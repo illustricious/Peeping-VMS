@@ -151,6 +151,23 @@ impl Session {
         Ok(list.iter().map(|v| v.as_str().unwrap_or_default().to_string()).collect())
     }
 
+    /// PTZ command for a 1-based `channel`. The DVR moves until the same command is
+    /// sent again with `preset` 65535 (release); -1 starts a move.
+    pub fn ptz(&mut self, channel: u32, command: &str, step: u8, preset: i32) -> io::Result<()> {
+        let body = json!({"Name": "OPPTZControl", "SessionID": format!("0x{:08X}", self.id),
+            "OPPTZControl": {"Command": command, "Parameter": {
+                "AUX": {"Number": 0, "Status": "On"}, "Channel": channel.saturating_sub(1),
+                "MenuOpts": "Enter", "POINT": {"bottom": 0, "left": 0, "right": 0, "top": 0},
+                "Pattern": "SetBegin", "Preset": preset, "Step": step, "Tour": i32::from(command.contains("Tour"))}}});
+        send(&mut self.sock, self.id, 1400, &body)?;
+        let reply = reply(&mut self.sock, "OPPTZControl")?;
+        match reply["Ret"].as_u64() {
+            Some(100) => Ok(()),
+            other => Err(fail(tf!("Kamera/DVR menolak perintah PTZ (kode {})", "The camera/DVR refused the PTZ command (code {})",
+                other.map_or("?".into(), |c| c.to_string())))),
+        }
+    }
+
     /// Ambil satu bagian info/konfigurasi; Null bila DVR tidak menyediakannya.
     pub fn query(&mut self, msg: u16, name: &str) -> io::Result<Value> {
         let body = json!({"Name": name, "SessionID": format!("0x{:08X}", self.id)});
@@ -367,6 +384,36 @@ mod tests {
         (body[8], body[16], body[20]) = (0xCD, 0x3F, 0x48);
         assert_eq!(binary_refusal(1001, &body).unwrap()["Ret"], 205);
         assert!(binary_refusal(1021, &body).is_none());
+    }
+
+    #[test]
+    fn sends_ptz_start_and_release() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = thread::spawn(move || {
+            let mut main = listener.accept().unwrap().0;
+            assert_eq!(recv(&mut main).unwrap().0, 1000);
+            send(&mut main, 7, 1001, &json!({"Ret": 100, "SessionID": "0x00000007"})).unwrap();
+            let mut seen = Vec::new();
+            for ret in [100, 100, 607] {
+                let (msg, _, body) = recv(&mut main).unwrap();
+                assert_eq!(msg, 1400);
+                let value = parse(&body).unwrap();
+                let p = &value["OPPTZControl"];
+                seen.push((p["Command"].as_str().unwrap().to_string(), p["Parameter"]["Preset"].as_i64().unwrap(),
+                    p["Parameter"]["Channel"].as_u64().unwrap()));
+                send(&mut main, 7, 1401, &json!({"Ret": ret})).unwrap();
+            }
+            seen
+        });
+        let mut s = Session::login(addr, "u", "p").unwrap();
+        s.ptz(3, "DirectionUp", 5, -1).unwrap();
+        s.ptz(3, "DirectionUp", 5, 65535).unwrap();
+        assert!(s.ptz(3, "ZoomTile", 5, -1).is_err());
+        let seen = server.join().unwrap();
+        assert_eq!(seen[0], ("DirectionUp".to_string(), -1, 2));
+        assert_eq!(seen[1], ("DirectionUp".to_string(), 65535, 2));
+        assert_eq!(seen[2].0, "ZoomTile");
     }
 
     /// DVR tiruan: memeriksa urutan login, cari, klaim, unduh.

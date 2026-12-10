@@ -5,8 +5,8 @@ use std::process::Command;
 
 pub const FFMPEG: &str = if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" };
 
-/// Penyimpanan password terenkripsi baru tersedia di Windows.
-pub const CAN_REMEMBER: bool = cfg!(windows);
+/// Remembering the password needs a system store: DPAPI, Keychain or Secret Service.
+pub const CAN_REMEMBER: bool = true;
 
 fn env_dir(name: &str) -> Option<PathBuf> {
     std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from)
@@ -54,6 +54,35 @@ pub fn adopt(_child: &std::process::Child) {
         // SAFETY: handle proses milik `_child` masih terbuka; job hidup selama aplikasi.
         unsafe { AssignProcessToJobObject(job as _, _child.as_raw_handle().cast()) };
     }
+}
+
+/// Make the child process die with the app. On Linux the kernel does it; on Windows
+/// `adopt` uses a job object. macOS has no equivalent: there ffmpeg ends when its pipe breaks.
+pub fn die_with_parent(_cmd: &mut Command) {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::process::CommandExt;
+        // SAFETY: only async-signal-safe `prctl` runs between fork and exec.
+        unsafe {
+            _cmd.pre_exec(|| {
+                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+                Ok(())
+            });
+        }
+    }
+}
+
+/// Where GUI apps may find ffmpeg although it is not on their PATH (Homebrew, distro packages).
+pub fn extra_ffmpeg_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if cfg!(windows) {
+        if let Some(local) = env_dir("LOCALAPPDATA") {
+            dirs.push(local.join("Microsoft/WinGet/Links"));
+        }
+    } else {
+        dirs.extend(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/snap/bin"].map(PathBuf::from));
+    }
+    dirs
 }
 
 /// Folder induk untuk snapshot dan rekaman.
@@ -114,7 +143,7 @@ mod secret {
         }
     }
 
-    pub fn protect(text: &str) -> Option<String> {
+    pub fn protect(_slot: &str, text: &str) -> Option<String> {
         Some(run(text.as_bytes(), true)?.iter().map(|b| format!("{b:02x}")).collect())
     }
 
@@ -128,13 +157,40 @@ mod secret {
     }
 }
 
+/// macOS Keychain / Linux Secret Service. The config file only stores a pointer ("kc:<slot>");
+/// the password itself lives in the system keychain under a stable slot name.
 #[cfg(not(windows))]
 mod secret {
-    pub fn protect(_text: &str) -> Option<String> {
-        None
+    use keyring_core::Entry;
+    use std::sync::OnceLock;
+
+    const SERVICE: &str = "illustricious.Peeping";
+
+    fn ready() -> bool {
+        static READY: OnceLock<bool> = OnceLock::new();
+        *READY.get_or_init(|| {
+            #[cfg(target_os = "macos")]
+            let store = apple_native_keyring_store::keychain::Store::new().map_err(|_| ());
+            #[cfg(not(target_os = "macos"))]
+            let store = zbus_secret_service_keyring_store::Store::new().map_err(|_| ());
+            store.map(|s| keyring_core::set_default_store(s)).is_ok()
+        })
     }
-    pub fn unprotect(_hex: &str) -> Option<String> {
-        None
+
+    pub fn protect(slot: &str, text: &str) -> Option<String> {
+        if !ready() {
+            return None;
+        }
+        Entry::new(SERVICE, slot).ok()?.set_password(text).ok()?;
+        Some(format!("kc:{slot}"))
+    }
+
+    pub fn unprotect(token: &str) -> Option<String> {
+        let slot = token.strip_prefix("kc:")?;
+        if !ready() {
+            return None;
+        }
+        Entry::new(SERVICE, slot).ok()?.get_password().ok()
     }
 }
 
@@ -146,7 +202,7 @@ mod tests {
 
     #[test]
     fn password_roundtrip() {
-        let sealed = protect("rahasia-123").unwrap();
+        let sealed = protect("test", "rahasia-123").unwrap();
         assert!(!sealed.contains("rahasia"));
         assert_eq!(unprotect(&sealed).as_deref(), Some("rahasia-123"));
         assert_eq!(unprotect("zz"), None);

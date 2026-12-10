@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+env:
+  # rust-toolchain.toml pins the Windows gnullvm toolchain for local development;
+  # CI uses the stable toolchain of each runner instead.
+  RUSTUP_TOOLCHAIN: stable
+
+jobs:
+  build:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        shell: bash
+        run: rustup toolchain install stable --profile minimal
+
+      - name: System packages (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libasound2-dev pkg-config libwayland-dev libxkbcommon-dev libx11-dev libxcb1-dev
+
+      - name: System packages (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
+
+      - name: System packages (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
+
+      - name: Build
+        run: cargo build --release
+
+      - name: Test
+        # Includes the tests that need ffmpeg; the long soak test and icon generator are skipped.
+        run: cargo test --release -- --include-ignored --skip soak --skip write_icon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: peeping-${{ runner.os }}
+          path: |
+            target/release/peeping
+            target/release/peeping.exe
+          if-no-files-found: ignore

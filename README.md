@@ -4,6 +4,8 @@
 
 A video management app (VMS) for **Xiongmai / XMEye DVRs** (DVRIP port 34567 and RTSP port 554), written in Rust with [egui](https://github.com/emilk/egui). Windows is the supported platform today; see [docs/MULTI_OS.md](docs/MULTI_OS.md) for other systems.
 
+Runs on Windows today; Linux and macOS builds are produced by CI but have not been run by the author.
+
 Developer: **illustricious**. Licensed under the [GNU GPL v3](LICENSE).
 
 The interface is available in **English** and **Bahasa Indonesia** (Settings → Language). By default it follows the system language.
@@ -34,6 +36,7 @@ Forgot it? Remove the `account` and `devices` entries from `%APPDATA%\illustrici
    - Double-click = enlarge. Scroll = digital zoom, drag to pan. Zooming past 1.5x switches to HD automatically in saver mode.
    - 10 s tour, snapshot all. Keyboard: 0–4 pick a layout, arrows change page.
    - Right-click = picture adjustments (sliders, negative, mirror), quality Default/SD/HD, reset zoom, snapshot, record, reconnect, close.
+   - Right-click → **Sound** plays that camera's audio (one at a time); **PTZ...** opens a pan/tilt/zoom panel.
    - F11 = clean full-screen view (Esc leaves). Ctrl+B = fold the device panel.
 3. **PLAYBACK**: pick a channel on the left, enter the date and times, Search, then Play (streamed straight from the DVR) or Download. The timeline at the bottom: scroll = zoom (24 h down to 30 s), click or drag = jump. Space = pause, comma/period = step one frame back/forward.
 4. **HEALTH**: disk status, recording, camera signal and clock of every DVR. Repeats every 15 minutes while the app is open (automatic when the password is remembered, otherwise after **Check now**). Use **Ignore** for channels you do not use.
@@ -49,7 +52,7 @@ Snapshots, recordings and downloads are saved in `Videos\Peeping`.
 - After more than 20 seconds on another tab, locked, or minimised, streams pause and resume afterwards.
 - Scanning covers only the /24 subnet of the main network interface.
 - At most 64 recordings per search.
-- No audio, no PTZ yet.
+- Audio and PTZ exist but are untested on real hardware (the author's cameras have neither); no sound in playback and no two-way talk yet. See [docs/FEATURES.md](docs/FEATURES.md).
 - Live recording only runs while the app is open.
 - The password is visible in the command line of the ffmpeg processes on this PC.
 

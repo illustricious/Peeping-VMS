@@ -4,6 +4,8 @@ use crate::config::Config;
 use crate::layout;
 use crate::media::{self, Recorder};
 use crate::stream::{self, Stream};
+use crate::audio::{Audio, State as AudioState};
+use crate::ptz::Ptz;
 use crate::theme;
 use crate::view::{paint_video, Zoom};
 use eframe::egui;
@@ -83,6 +85,12 @@ pub struct Live {
     away: Option<Instant>,
     /// Pesan dari pekerjaan latar (snapshot).
     note: Note,
+    /// Open PTZ panel, if any.
+    ptz: Option<Ptz>,
+    /// The camera whose sound is playing (only one at a time).
+    audio: Option<(Key, Audio)>,
+    /// Last state reported for the audio, to announce each change once.
+    audio_seen: Option<AudioState>,
 }
 
 type Note = Arc<Mutex<Option<String>>>;
@@ -265,6 +273,9 @@ impl Live {
     }
 
     pub fn close(&mut self, key: Key) {
+        if self.audio.as_ref().is_some_and(|a| a.0 == key) {
+            self.audio = None;
+        }
         self.tiles.retain(|t| t.key != key);
         self.background.retain(|b| b.0 != key);
         for slot in &mut self.slots {
@@ -304,6 +315,7 @@ impl Live {
 
     /// Hentikan semua; rekaman ditutup dengan benar.
     pub fn close_all(&mut self) {
+        self.audio = None;
         self.tiles.clear();
         self.slots.clear();
         self.background.clear();
@@ -312,6 +324,20 @@ impl Live {
     pub fn tick(&mut self, status: &mut String) {
         if let Some(message) = self.note.lock().unwrap().take() {
             *status = message;
+        }
+        if let Some((key, audio)) = &self.audio {
+            let state = audio.state();
+            if self.audio_seen.as_ref() != Some(&state) {
+                match &state {
+                    AudioState::Silent => {
+                        *status = tf!("Tidak ada suara dari {} CH{} (kamera tanpa mikrofon, atau audio DVR mati)",
+                            "No sound from {} CH{} (no microphone, or audio is off in the DVR)", key.0, key.1);
+                    }
+                    AudioState::Failed(why) => *status = tf!("Audio gagal: {why}", "Audio failed: {why}"),
+                    _ => {}
+                }
+                self.audio_seen = Some(state);
+            }
         }
         self.background.retain_mut(|(key, recorder)| {
             let running = recorder.running();
@@ -583,6 +609,9 @@ impl Live {
             if tile.recorder.is_some() {
                 label.push_str("  [REC]");
             }
+            if self.audio.as_ref().is_some_and(|a| a.0 == tile.key) {
+                label.push_str("  [SOUND]");
+            }
             label.push_str(state);
             let label = (!pure).then_some(label.as_str());
             paint_video(ui.painter(), rect, tile.texture.as_ref(), tile.adjust.orient(tile.zoom.uv()), label);
@@ -624,6 +653,29 @@ impl Live {
                     *status = toggle_record(login, tile);
                     ui.close();
                 }
+                let playing = self.audio.as_ref().is_some_and(|a| a.0 == tile.key);
+                if ui.selectable_label(playing, t!("Suara", "Sound")).clicked() {
+                    self.audio = None;
+                    self.audio_seen = None;
+                    if !playing {
+                        let url = login.url(tile.key, tile.main);
+                        self.audio = Some((tile.key, Audio::start(login.ffmpeg, &url, 80, ui.ctx().clone())));
+                    }
+                    ui.close();
+                }
+                if playing {
+                    if let Some((_, audio)) = &self.audio {
+                        let mut volume = audio.volume.load(std::sync::atomic::Ordering::Relaxed);
+                        if ui.add(egui::Slider::new(&mut volume, 0..=100).text(t!("Volume", "Volume"))).changed() {
+                            audio.volume.store(volume, std::sync::atomic::Ordering::Relaxed);
+                        }
+                    }
+                }
+                if ui.button("PTZ...").clicked() {
+                    let (user, pass) = config.credentials(tile.key.0, login.pass);
+                    self.ptz = Some(Ptz::open(tile.key.0, tile.key.1, user.into(), pass.into(), ui.ctx().clone()));
+                    ui.close();
+                }
                 if ui.button(t!("Sambung ulang", "Reconnect")).clicked() {
                     tile.retries = 0;
                     if let Err(e) = tile.restart(login, ui.ctx()) {
@@ -639,6 +691,17 @@ impl Live {
         }
 
         self.editor(ui.ctx(), config);
+        if let Some(ptz) = &mut self.ptz {
+            let (ip, channel) = ptz.camera();
+            let title = config.camera_label(ip, channel);
+            let (open, error) = ptz.ui(ui.ctx(), &title);
+            if let Some(error) = error {
+                *status = error;
+            }
+            if !open {
+                self.ptz = None;
+            }
+        }
 
         // Nama kamera mengikuti kursor selama diseret.
         if let Some(key) = egui::DragAndDrop::payload::<Key>(ui.ctx()) {

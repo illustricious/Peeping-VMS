@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Peeping
+GenericName=CCTV viewer
+Comment=One eye sees everything
+Exec=peeping
+Icon=peeping
+Terminal=false
+Categories=AudioVideo;Video;Network;
+Keywords=cctv;dvr;xmeye;xiongmai;camera;vms;

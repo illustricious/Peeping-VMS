@@ -41,6 +41,23 @@ zbus-secret-service-keyring-store = { version = "1.0.1", features = ["rt-async-i
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2.191"
 
+[package.metadata.deb]
+name = "peeping"
+maintainer = "illustricious <illustricious@users.noreply.github.com>"
+copyright = "illustricious, GPL-3.0-only"
+license-file = ["LICENSE", "0"]
+section = "video"
+priority = "optional"
+depends = "$auto"
+recommends = "ffmpeg"
+extended-description = "Viewer for Xiongmai / XMEye DVRs: live view with layouts, playback with a zoomable timeline, health checks, sound and PTZ. Needs ffmpeg."
+assets = [
+    ["target/release/peeping", "usr/bin/", "755"],
+    ["packaging/peeping.desktop", "usr/share/applications/", "644"],
+    ["assets/peeping-256.png", "usr/share/icons/hicolor/256x256/apps/peeping.png", "644"],
+    ["README.md", "usr/share/doc/peeping/README.md", "644"],
+]
+
 [profile.release]
 lto = true
 codegen-units = 1

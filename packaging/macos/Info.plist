@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>Peeping</string>
+    <key>CFBundleDisplayName</key><string>Peeping</string>
+    <key>CFBundleIdentifier</key><string>com.illustricious.peeping</string>
+    <key>CFBundleExecutable</key><string>Peeping</string>
+    <key>CFBundleIconFile</key><string>Peeping</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>@VERSION@</string>
+    <key>CFBundleVersion</key><string>@VERSION@</string>
+    <key>LSMinimumSystemVersion</key><string>10.15</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>LSApplicationCategoryType</key><string>public.app-category.video</string>
+    <key>NSHumanReadableCopyright</key><string>GPL-3.0, illustricious</string>
+</dict>
+</plist>

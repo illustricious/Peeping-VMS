@@ -93,4 +93,16 @@ mod icon {
         file.extend(images.concat());
         std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/peeping.ico"), file).unwrap();
     }
+
+    /// Makes the PNG icons used by the Linux and macOS packages (needs ffmpeg):
+    /// `cargo test write_png -- --ignored`.
+    #[test]
+    #[ignore]
+    fn write_png() {
+        let ffmpeg = crate::stream::find_ffmpeg().expect("ffmpeg on PATH");
+        for n in [256usize, 1024] {
+            let path = format!("{}/assets/peeping-{n}.png", env!("CARGO_MANIFEST_DIR"));
+            crate::media::snapshot(&ffmpeg, &super::rgba(n as _), [n, n], std::path::Path::new(&path)).unwrap();
+        }
+    }
 }
